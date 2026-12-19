@@ -31,6 +31,8 @@ static int panel_ep_in = -1;
 static int panel_ep_out = -1;
 static int encoder_pos = -1;
 static unsigned char prev_buttons[10];
+static int held_key[80];
+static unsigned char last_leds[103];
 static int pad_down[16];
 static char panel_sysfs[64];
 
@@ -66,8 +68,9 @@ static void post_key(int pressed, int key)
 //   weapons 1 2 3, health
 //   weapons 4 5 6, health
 //   weapon 7, forward, use, health
-//   strafe left, back, strafe right, health
+//   turn left, back, turn right, health
 // Fire is the encoder push. Run is SHIFT.
+// Strafe is the 4D stick left and right.
 static int pad_key(int pad)
 {
     switch (pad)
@@ -81,9 +84,9 @@ static int pad_key(int pad)
         case 8: return '7';
         case 9: return KEY_UPARROW;
         case 10: return KEY_USE;
-        case 12: return KEY_STRAFE_L;
+        case 12: return KEY_LEFTARROW;
         case 13: return KEY_DOWNARROW;
-        case 14: return KEY_STRAFE_R;
+        case 14: return KEY_RIGHTARROW;
         default: return 0;
     }
 }
@@ -100,11 +103,11 @@ static int pad_colour(int pad)
         case 6:
         case 8:
             return 11;   // weapons, blue
-        case 9: return 7;    // forward, green
+        case 9: return 9;    // forward, cyan
         case 10: return 5;   // use, yellow
-        case 12: return 9;   // strafe left, cyan
-        case 13: return 2;   // back, orange
-        case 14: return 9;   // strafe right, cyan
+        case 12: return 9;   // turn left, cyan
+        case 13: return 9;   // back, cyan
+        case 14: return 9;   // turn right, cyan
         default: return 0;
     }
 }
@@ -144,9 +147,17 @@ static int button_key(int button)
 {
     switch (button)
     {
-        case 2: return KEY_PGDN;   // encoder up: look up
-        case 4: return KEY_DEL;    // encoder down: look down
-        case 0: return gamestate == GS_LEVEL ? KEY_FIRE : KEY_ENTER;
+        case 2: return menuactive ? KEY_UPARROW : KEY_PGDN;
+        case 3: return menuactive ? KEY_RIGHTARROW : KEY_STRAFE_R;
+        case 4: return menuactive ? KEY_DOWNARROW : KEY_DEL;
+        case 5: return menuactive ? KEY_LEFTARROW : KEY_STRAFE_L;
+        case 0:
+            // The menu confirms with Enter. Fire is only for play, and a
+            // demo counts as a level, so Enter has to win while the menu
+            // or a demo is on screen.
+            if (menuactive || demoplayback || gamestate != GS_LEVEL)
+                return KEY_ENTER;
+            return KEY_FIRE;
         case 6: return KEY_RSHIFT; // SHIFT: run
         case 60: return KEY_ESCAPE; // FILE
         default: return 0;
@@ -183,8 +194,8 @@ static void light_controls(void)
     memset(leds, 0, sizeof(leds));
     leds[58] = led_byte(5, 1);    // encoder up: look up
     leds[61] = led_byte(5, 1);    // encoder down: look down
-    leds[59] = led_byte(9, 1);    // encoder left: turn
-    leds[60] = led_byte(9, 1);    // encoder right: turn
+    leds[59] = led_byte(9, 1);    // encoder left: strafe
+    leds[60] = led_byte(9, 1);    // encoder right: strafe
     leds[8] = led_byte(31, 0);    // FILE: menu
     leds[44] = led_byte(31, 0);   // SHIFT: run
     for (pad = 0; pad < 16; pad++)
@@ -210,6 +221,9 @@ static void light_controls(void)
         }
         leds[87 + pad] = level ? led_byte(colour, level == 2) : 0;
     }
+    if (memcmp(leds, last_leds, sizeof(leds)) == 0)
+        return;
+    memcpy(last_leds, leds, sizeof(leds));
     write_report(0x80, leds, 62);
     write_report(0x81, leds + 62, 41);
 }
@@ -228,10 +242,22 @@ static void handle_controls(const unsigned char *report, int len)
     {
         int now = (report[1 + i / 8] >> (i % 8)) & 1;
         int was = (prev_buttons[i / 8] >> (i % 8)) & 1;
-        int key = button_key(i);
-
-        if (key && now != was)
-            post_key(now, key);
+        if (now != was)
+        {
+            if (now)
+            {
+                held_key[i] = button_key(i);
+                if (held_key[i])
+                    post_key(1, held_key[i]);
+            }
+            else if (held_key[i])
+            {
+                // Release the key that was pressed, even if the menu
+                // opened or closed while the button was held.
+                post_key(0, held_key[i]);
+                held_key[i] = 0;
+            }
+        }
     }
     memcpy(prev_buttons, report + 1, 10);
 
@@ -251,7 +277,7 @@ static void handle_controls(const unsigned char *report, int len)
     {
         event.type = ev_mouse;
         event.data1 = 0;
-        event.data2 = delta * 12;
+        event.data2 = delta * 36;
         event.data3 = 0;
         D_PostEvent(&event);
     }
@@ -265,6 +291,7 @@ static void handle_pads(const unsigned char *report, int len)
     {
         int pad = report[i];
         int kind = report[i + 1] >> 4;
+        int value = ((report[i + 1] & 0x0f) << 8) | report[i + 2];
         int key;
 
         if (pad == 0 && report[i + 1] == 0 && report[i + 2] == 0)
@@ -277,12 +304,15 @@ static void handle_pads(const unsigned char *report, int len)
         if ((kind == 0 || kind == 1) && !pad_down[pad])
         {
             pad_down[pad] = 1;
+            held_key[64 + pad] = key;
             post_key(1, key);
         }
-        else if ((kind == 2 || kind == 3) && pad_down[pad])
+        else if (pad_down[pad] && (kind == 2 || kind == 3 || (kind == 4 && value == 0)))
         {
             pad_down[pad] = 0;
-            post_key(0, key);
+            if (held_key[64 + pad])
+                post_key(0, held_key[64 + pad]);
+            held_key[64 + pad] = 0;
         }
     }
 }
@@ -431,7 +461,7 @@ void I_PollMaschine(void)
 
     if (panel_fd < 0)
         return;
-    for (i = 0; i < 8; i++)
+    for (i = 0; i < 32; i++)
     {
         struct usbdevfs_bulktransfer transfer;
         unsigned char report[64];

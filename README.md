@@ -57,11 +57,11 @@ ssh root@192.168.199.1 /data/doom/play.sh
 
 ## Controls
 
-- Turn the encoder to turn. Tilt it up or down to look. Push it to fire, or to confirm a menu.
+- Turn the encoder to turn. Tilt it left or right to strafe. Tilt it up or down to look. Push it to fire, or to confirm a menu.
 - Hold SHIFT to run.
 - FILE opens the menu.
 - Blue pads select weapons 1 to 7.
-- Green is forward. Orange is back. Cyan is strafe.
+- Cyan movement pads are forward, back, and turn.
 - Yellow is use.
 - The right column of pads is a health meter. It fills from the bottom.
 
