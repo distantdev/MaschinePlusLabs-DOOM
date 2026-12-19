@@ -1,0 +1,15 @@
+This repository is a Maschine+ port of fbDOOM.
+
+fbDOOM is a framebuffer port of the GPL Doom source release.
+The sound and scaling changes started from Native Instruments'
+fbdoom-maschine-plus.patch, which is GPL version 2 or later.
+The Maschine+ input, pad lights, health meter, screen-gap mapping,
+and mapped framebuffer output were added for this port.
+
+The game data is not in this repository. scripts/fetch-wad downloads
+the unmodified Doom shareware IWAD (doom1.wad). That data is not GPL.
+It may be redistributed unmodified, and it may not be sold.
+Keep the shareware notice with the WAD if you redistribute it.
+
+The Maschine+ developer image, the stock Maschine software, and
+Native Instruments' demo source are not included.

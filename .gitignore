@@ -1,0 +1,6 @@
+fbDOOM/fbdoom/build/
+fbDOOM/fbdoom/fbdoom
+fbDOOM/fbdoom/fbdoom.map
+wad/
+*.wad
+*.log
