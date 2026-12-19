@@ -22,6 +22,9 @@
 #include "doomstat.h"
 #include "doomtype.h"
 
+extern int messageToPrint;
+extern boolean messageNeedsInput;
+
 #define PANEL_VID "17cc"
 #define PANEL_PID "1820"
 
@@ -152,6 +155,9 @@ static int button_key(int button)
         case 4: return menuactive ? KEY_DOWNARROW : KEY_DEL;
         case 5: return menuactive ? KEY_LEFTARROW : KEY_STRAFE_L;
         case 0:
+            // Quit and other prompts ask for Y, not Enter.
+            if (messageToPrint && messageNeedsInput)
+                return 'y';
             // The menu confirms with Enter. Fire is only for play, and a
             // demo counts as a level, so Enter has to win while the menu
             // or a demo is on screen.

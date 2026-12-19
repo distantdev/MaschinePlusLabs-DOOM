@@ -49,6 +49,8 @@ nohup script -q -c "$BIN -iwad $WAD -stretch" "$LOG" >/dev/null 2>&1 </dev/null 
 i=0
 while [ $i -lt 20 ]; do
     if pidof fbdoom >/dev/null 2>&1; then
+        # When the game quits, give the screens back to the console and demo.
+        nohup sh -c 'while pidof fbdoom >/dev/null 2>&1; do sleep 1; done; systemctl start ni-mh1071-console.service; systemctl start ni-maschine-plus-demo.service' >/dev/null 2>&1 </dev/null &
         echo "Doom is running"
         exit 0
     fi
